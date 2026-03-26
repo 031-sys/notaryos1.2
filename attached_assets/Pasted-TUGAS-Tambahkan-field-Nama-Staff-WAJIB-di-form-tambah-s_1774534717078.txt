@@ -1,0 +1,130 @@
+TUGAS:
+Tambahkan field "Nama Staff (WAJIB)" di form tambah staff, simpan ke database, dan tampilkan di daftar staff.
+
+PENTING:
+- Jangan merusak sistem existing
+- Jangan ubah auth
+- Jangan ubah flow lain
+- Hanya extend field
+
+==================================================
+
+1. UPDATE DATABASE (PRISMA)
+
+Buka:
+prisma/schema.prisma
+
+Tambahkan field ke model Staff:
+
+name String
+
+Contoh:
+
+model Staff {
+  id        String   @id @default(cuid())
+  name      String   // 🔥 TAMBAHAN
+  email     String   @unique
+  password  String
+  role      String
+  phone     String
+  address   String?
+  createdAt DateTime @default(now())
+}
+
+Setelah itu jalankan:
+npx prisma db push
+
+==================================================
+
+2. UPDATE FORM FRONTEND
+
+File:
+app/dashboard/staff/page.tsx
+
+Tambahkan input PALING ATAS:
+
+<input
+  type="text"
+  name="name"
+  placeholder="Nama Staff"
+  required
+/>
+
+Pastikan dikirim ke API.
+
+==================================================
+
+3. UPDATE API CREATE STAFF
+
+File:
+app/api/staff/create/route.ts
+
+Ambil data:
+
+const { name, email, password, role, phone, address } = await req.json();
+
+Validasi:
+
+if (!name || !email || !password || !role || !phone) {
+  return Response.json({
+    success: false,
+    message: "Data tidak lengkap"
+  }, { status: 400 });
+}
+
+Simpan ke database:
+
+await prisma.staff.create({
+  data: {
+    name,
+    email,
+    password: hashedPassword,
+    role,
+    phone,
+    address: address || null
+  }
+});
+
+==================================================
+
+4. UPDATE LIST STAFF
+
+File:
+app/dashboard/staff/page.tsx
+
+Ganti tampilan:
+
+SEBELUM:
+{staff.email}
+
+MENJADI:
+{staff.name}
+
+Tambahkan jabatan di bawah:
+
+<p className="font-semibold">{staff.name}</p>
+<p className="text-sm text-gray-500">{staff.role}</p>
+
+==================================================
+
+5. BACKWARD SAFE
+
+Jika ada data lama tanpa name:
+
+Gunakan fallback:
+
+{staff.name || staff.email}
+
+==================================================
+
+6. TESTING
+
+- Tambah staff → wajib isi nama
+- Data tersimpan
+- List tampil nama, bukan email
+- Tidak ada error
+
+==================================================
+
+OUTPUT:
+Hanya perubahan file terkait staff.

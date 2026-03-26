@@ -1,0 +1,177 @@
+You are a senior Next.js + Prisma engineer.
+
+Extend the existing subscription system WITHOUT breaking anything.
+
+========================================
+🎯 OBJECTIVES
+========================================
+
+1. Subscription otomatis EXPIRED jika melewati endDate
+2. Tambahkan GRACE PERIOD 60 hari
+3. Selama expired:
+   - HANYA user dengan role NOTARIS boleh login
+   - Semua menu terkunci (dashboard, staff, dll)
+   - Hanya tombol "Langganan" yang aktif
+4. Setelah 60 hari:
+   - Data tetap ada di database
+   - Tapi akun tetap restricted (tidak dihapus)
+
+========================================
+🧱 DATABASE UPDATE
+========================================
+
+Update Subscription model:
+
+model Subscription {
+  id          String   @id @default(cuid())
+  tenantId    String
+  planId      String
+  status      String   // ACTIVE | EXPIRED
+  startDate   DateTime
+  endDate     DateTime
+  expiredAt   DateTime?
+  graceUntil  DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+========================================
+⚙️ AUTO EXPIRE LOGIC
+========================================
+
+Create helper:
+
+lib/subscription.ts
+
+export function evaluateSubscription(sub) {
+  const now = new Date()
+
+  if (!sub) return { status: "NONE" }
+
+  if (sub.status === "ACTIVE" && now > sub.endDate) {
+    return {
+      status: "EXPIRED",
+      graceUntil: new Date(sub.endDate.getTime() + 60 * 24 * 60 * 60 * 1000)
+    }
+  }
+
+  if (sub.status === "EXPIRED" && now <= sub.graceUntil) {
+    return { status: "GRACE" }
+  }
+
+  if (sub.status === "EXPIRED" && now > sub.graceUntil) {
+    return { status: "LOCKED" }
+  }
+
+  return { status: "ACTIVE" }
+}
+
+========================================
+🔐 MIDDLEWARE PROTECTION
+========================================
+
+File: middleware.ts
+
+Logic:
+
+1. Get user session
+2. Get tenant subscription
+3. Evaluate subscription
+
+IF status === ACTIVE:
+   allow all routes
+
+IF status === GRACE:
+   allow login + dashboard
+   BUT restrict actions (optional warning banner)
+
+IF status === EXPIRED or LOCKED:
+
+   IF user.role !== "NOTARIS":
+       redirect to /login?error=subscription_expired
+
+   IF user.role === "NOTARIS":
+       allow access ONLY to:
+         - /dashboard
+         - /payment
+         - /api/payment
+
+       block all others:
+         - /dashboard/staff
+         - /dashboard/clients
+         etc
+
+       redirect to /dashboard with warning
+
+========================================
+🎨 UI RESTRICTION (IMPORTANT)
+========================================
+
+In dashboard layout:
+
+IF subscription not ACTIVE:
+
+- Disable ALL menu buttons
+- Add overlay or banner:
+
+  "Langganan Anda telah berakhir. Silakan perpanjang."
+
+- Only enable:
+   👉 Button "Langganan"
+
+Example:
+
+<button disabled className="opacity-50 cursor-not-allowed">
+  Staff
+</button>
+
+========================================
+📢 WARNING BANNER
+========================================
+
+Show on dashboard:
+
+IF EXPIRED:
+  "Masa langganan telah habis"
+
+IF GRACE:
+  "Masa tenggang aktif (60 hari)"
+
+IF LOCKED:
+  "Akun dibatasi. Harap berlangganan kembali"
+
+========================================
+💳 RE-ACTIVATION FLOW
+========================================
+
+When user subscribes again:
+
+- Create new subscription
+- status = ACTIVE
+- reset grace
+- unlock full system
+
+========================================
+🧪 SAFETY RULES
+========================================
+
+- DO NOT delete any data
+- DO NOT break login system
+- DO NOT hardcode role names except "NOTARIS"
+- Always null-check subscription
+- Wrap all logic in try/catch
+
+========================================
+🎯 FINAL RESULT
+========================================
+
+Scenario:
+
+✔ User aktif → semua normal  
+✔ Expired → hanya notaris bisa login  
+✔ Menu terkunci  
+✔ Hanya bisa klik "Langganan"  
+✔ Setelah bayar → langsung aktif kembali  
+✔ Data tetap aman sampai >60 hari  
+
+========================================

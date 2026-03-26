@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id            String         @id @default(cuid())
+  name          String
+  email         String         @unique
+  password      String
+  plan          Plan           @default(FREE)
+  staffLimit    Int            @default(1)
+  settings      Json?
+  createdAt     DateTime       @default(now())
+  users         User[]
+  subscriptions Subscription[]
+  ajuan         Ajuan[]
+  files         File[]
+  auditLogs     AuditLog[]
+  aiUsages      AIUsage[]
+  documents     Document[]
+  invoices      Invoice[]
+}
+
+model SubscriptionPlan {
+  id             String         @id @default(cuid())
+  name           String         @unique
+  price          Int
+  maxStaff       Int
+  maxTransaksi   Int
+  createdAt      DateTime       @default(now())
+  subscriptions  Subscription[]
+}
+
+model Subscription {
+  id        String            @id @default(cuid())
+  tenantId  String
+  planId    String?
+  status    String            @default("ACTIVE")
+  startDate DateTime          @default(now())
+  endDate   DateTime?
+  createdAt DateTime          @default(now())
+  tenant    Tenant            @relation(fields: [tenantId], references: [id])
+  plan      SubscriptionPlan? @relation(fields: [planId], references: [id])
+  invoices  Invoice[]
+}
+
+model User {
+  id         String         @id @default(cuid())
+  tenantId   String
+  email      String         @unique
+  username   String?        @unique
+  name       String?
+  password   String?
+  provider   AuthProvider   @default(EMAIL)
+  providerId String?
+  role       Role           @default(STAFF)
+  position   StaffPosition?
+  phone      String?
+  address    String?
+  isActive   Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+  tenant     Tenant         @relation(fields: [tenantId], references: [id])
+  auditLogs  AuditLog[]
+}
+
+model Ajuan {
+  id              String        @id @default(cuid())
+  tenantId        String
+  kodeAjuan       String?
+  judul           String
+  jenisAkta       String        @default("")
+  nomorAkta       String?
+  deadline        DateTime?
+  nilaiTransaksi  Float?
+  status          AjuanStatus   @default(PENGAJUAN_DIBUAT)
+  validatedAt     DateTime?
+  validatedBy     String?
+  validationNote  String?
+  isPickedUp      Boolean       @default(false)
+  pickedUpAt      DateTime?
+  pickedUpBy      String?
+  pickupProofUrl  String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
+  trackingLogs    TrackingLog[]
+  documents       Document[]
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  tenantId    String
+  ajuanId     String
+  name        String
+  objectPath  String
+  contentType String   @default("application/octet-stream")
+  size        Int      @default(0)
+  uploadedBy  String
+  createdAt   DateTime @default(now())
+  ajuan       Ajuan    @relation(fields: [ajuanId], references: [id], onDelete: Cascade)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+}
+
+model TrackingLog {
+  id            String    @id @default(cuid())
+  ajuanId       String
+  catatan       String?
+  validatedAt   DateTime?
+  validatedBy   String?
+  attachmentUrl String?
+  createdAt     DateTime  @default(now())
+  ajuan         Ajuan     @relation(fields: [ajuanId], references: [id])
+}
+
+model File {
+  id        String   @id @default(cuid())
+  tenantId  String
+  url       String
+  type      String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+}
+
+model OTP {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  action    String
+  entity    String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model AIUsage {
+  id         String   @id @default(cuid())
+  tenantId   String
+  feature    String
+  tokensUsed Int
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  tenantId       String
+  subscriptionId String?
+  orderId        String        @unique
+  amount         Float
+  status         String        @default("UNPAID")
+  paymentMethod  String        @default("MIDTRANS")
+  paymentUrl     String?
+  planName       String
+  createdAt      DateTime      @default(now())
+  tenant         Tenant        @relation(fields: [tenantId], references: [id])
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+}
+
+enum AjuanStatus {
+  PENGAJUAN_DIBUAT
+  VERIFIKASI_DOKUMEN
+  PENYUSUNAN_DRAFT
+  REVIEW_KOREKSI
+  SIAP_TANDA_TANGAN
+  PROSES_TANDA_TANGAN
+  SELESAI_ARSIP
+}
+
+enum StaffPosition {
+  ADMIN
+  LEGAL_STAFF
+  NOTARIS_ASSISTANT
+  FINANCE
+  CUSTOMER_SERVICE
+}
+
+enum AuthProvider {
+  EMAIL
+  GOOGLE
+}
+
+enum Role {
+  SUPER_ADMIN
+  NOTARIS
+  STAFF
+  CLIENT
+}
+
+enum Plan {
+  FREE
+  BASIC
+  PRO
+  BUSINESS
+  ENTERPRISE
+}

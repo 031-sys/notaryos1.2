@@ -1,0 +1,168 @@
+Continue existing project. DO NOT recreate anything.
+
+========================
+GOAL
+====
+
+Implement STAFF MANAGEMENT with PLAN LIMIT enforcement (core SaaS monetization logic).
+
+========================
+DATABASE ASSUMPTION
+===================
+
+Use existing models:
+
+* User (with role STAFF / NOTARIS)
+* Tenant
+* Subscription
+* SubscriptionPlan
+
+DO NOT change schema unless necessary.
+
+========================
+SERVICE LAYER (IMPORTANT)
+=========================
+
+Create new file:
+
+/lib/services/staff.service.ts
+
+========================
+IMPLEMENT FUNCTIONS
+===================
+
+1. getCurrentPlan(tenantId)
+
+* get active subscription
+* include SubscriptionPlan
+* return plan data
+
+---
+
+2. countStaff(tenantId)
+
+* count users where:
+  role = STAFF
+  tenant_id = tenantId
+
+---
+
+3. createStaff(data)
+
+INPUT:
+
+* tenantId
+* name
+* email (optional)
+* password
+
+LOGIC:
+
+1. get current plan
+2. count current staff
+3. compare with plan.max_staff
+
+IF limit reached:
+throw error:
+"Limit staff tercapai, silakan upgrade paket"
+
+4. generate username:
+
+format:
+staff-xxxx (random 4 digit)
+
+5. hash password (bcrypt)
+
+6. create User:
+
+* role = STAFF
+* tenant_id = tenantId
+* username = generated
+* email (optional)
+* password (hashed)
+
+RETURN created staff
+
+---
+
+4. deleteStaff(staffId, tenantId)
+
+* ensure staff belongs to tenant
+* delete user
+
+========================
+API ROUTES
+==========
+
+Create:
+
+POST /api/staff/create
+DELETE /api/staff/[id]
+
+RULE:
+
+* only NOTARIS can access
+* validate session
+* validate role
+
+========================
+SECURITY CHECK
+==============
+
+Before create/delete:
+
+* check session user
+* ensure role = NOTARIS
+
+If not:
+return 403
+
+========================
+ERROR HANDLING
+==============
+
+* return clear message:
+
+  * limit reached
+  * unauthorized
+  * invalid data
+
+========================
+UI (MINIMAL)
+============
+
+Create page:
+
+/app/dashboard/staff/page.tsx
+
+Features:
+
+* list staff
+* show username
+* show email
+* button add staff
+* button delete staff
+
+Add form:
+
+* name
+* email (optional)
+* password
+
+========================
+IMPORTANT RULES
+===============
+
+* DO NOT break existing auth
+* DO NOT allow staff register
+* DO NOT hardcode plan limit
+* ALWAYS read from SubscriptionPlan
+
+========================
+OUTPUT
+======
+
+* show staff.service.ts
+* show API route
+* show UI page
+* confirm no error

@@ -1,0 +1,146 @@
+Continue existing project. DO NOT break current system.
+
+GOAL:
+Fix subscription flow so paid plans REQUIRE payment before activation.
+
+CURRENT ISSUE:
+Paid plan is instantly active without payment → WRONG
+
+TARGET FLOW:
+Register → choose plan
+IF FREE → langsung aktif
+IF PAID → redirect ke Midtrans → aktif hanya setelah pembayaran sukses
+
+-----------------------------------
+
+TASK 1 — UPDATE REGISTER LOGIC
+
+File:
+app/actions/auth.ts (atau registerAction)
+
+UPDATE LOGIC:
+
+IF selectedPlan === FREE:
+- create tenant
+- create user
+- create subscription ACTIVE
+
+IF selectedPlan !== FREE:
+- create tenant
+- create user
+- create subscription with status = PENDING
+- create invoice (UNPAID)
+- redirect to /payment/[invoiceId]
+
+-----------------------------------
+
+TASK 2 — UPDATE SUBSCRIPTION MODEL (IF NOT EXIST)
+
+Ensure:
+
+Subscription:
+- status: ACTIVE | PENDING | EXPIRED
+
+Invoice:
+- id
+- subscription_id
+- amount
+- status: UNPAID | PAID
+- payment_url (optional)
+
+-----------------------------------
+
+TASK 3 — CREATE PAYMENT PAGE
+
+Create:
+app/payment/[invoiceId]/page.tsx
+
+Function:
+- fetch invoice by ID
+- show:
+  - plan name
+  - price
+- button:
+  "Bayar Sekarang"
+
+ON CLICK:
+- call API: /api/payment/create
+
+-----------------------------------
+
+TASK 4 — CREATE MIDTRANS SNAP API
+
+Create:
+app/api/payment/create/route.ts
+
+LOGIC:
+
+- get invoice
+- create transaction to Midtrans Snap:
+
+payload:
+{
+  transaction_details: {
+    order_id: invoice.id,
+    gross_amount: invoice.amount
+  },
+  customer_details: {
+    email: user.email
+  }
+}
+
+RETURN:
+snap_token OR redirect_url
+
+-----------------------------------
+
+TASK 5 — REDIRECT TO MIDTRANS
+
+Frontend:
+
+window.snap.pay(token)
+
+-----------------------------------
+
+TASK 6 — WEBHOOK (CRITICAL)
+
+Create:
+app/api/webhook/midtrans/route.ts
+
+LOGIC:
+
+- verify signature
+- check transaction_status
+
+IF success:
+- update invoice.status = PAID
+- update subscription.status = ACTIVE
+
+IF failed:
+- keep UNPAID
+
+-----------------------------------
+
+TASK 7 — PROTECT SYSTEM
+
+Middleware / dashboard:
+
+IF subscription.status !== ACTIVE:
+- redirect to /payment
+
+-----------------------------------
+
+RULES:
+
+- DO NOT change existing auth logic
+- DO NOT break FREE plan
+- DO NOT auto-activate paid plan
+- MUST wait webhook confirmation
+
+-----------------------------------
+
+OUTPUT:
+
+- show updated register flow
+- show payment API
+- confirm redirect working

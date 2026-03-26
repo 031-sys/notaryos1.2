@@ -1,0 +1,195 @@
+You are a senior fullstack Next.js + Prisma + Midtrans engineer.
+
+TASK:
+Implement a dynamic subscription system with payment integration that is SAFE, NON-BREAKING, and PRODUCTION-READY.
+
+DO NOT break existing features (staff, auth, dashboard, payment API). Only extend.
+
+========================================
+🎯 OBJECTIVES
+========================================
+
+1. Add "Langganan" button on each package in Dashboard
+2. Redirect user to payment page based on selected package
+3. Use Midtrans Snap for payment
+4. After successful payment:
+   - Activate subscription automatically
+   - Update tenant plan
+5. Make packages dynamic (controlled by Super Admin / DB)
+
+========================================
+🧱 DATABASE DESIGN (PRISMA)
+========================================
+
+Ensure these models exist or extend safely:
+
+model Plan {
+  id              String   @id @default(cuid())
+  name            String
+  price           Int
+  maxStaff        Int
+  maxTransactions Int
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model Subscription {
+  id        String   @id @default(cuid())
+  tenantId  String
+  planId    String
+  status    String   // PENDING | ACTIVE | EXPIRED
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  plan   Plan   @relation(fields: [planId], references: [id])
+}
+
+model Invoice {
+  id        String   @id @default(cuid())
+  tenantId  String
+  planId    String
+  amount    Int
+  status    String   // PENDING | PAID | FAILED
+  snapToken String?
+  createdAt DateTime @default(now())
+}
+
+========================================
+🧩 DASHBOARD UI (IMPORTANT)
+========================================
+
+File: app/dashboard/page.tsx
+
+For each package card:
+
+- Add button:
+  "Langganan"
+
+- On click:
+  redirect to:
+  `/payment?planId=<plan.id>`
+
+DO NOT hardcode plans — fetch from DB.
+
+========================================
+💳 PAYMENT FLOW
+========================================
+
+1. Create API:
+   app/api/payment/create/route.ts
+
+Flow:
+- Receive planId
+- Get plan from DB
+- Create Invoice (status: PENDING)
+- Call Midtrans Snap API
+- Save snapToken
+- Return token
+
+2. Payment Page:
+   app/payment/page.tsx
+
+- Read planId from query
+- Call /api/payment/create
+- Load Snap.js dynamically
+- Trigger:
+  window.snap.pay(token)
+
+========================================
+🔐 MIDTRANS CONFIG (IMPORTANT)
+========================================
+
+Use ENV:
+
+MIDTRANS_SERVER_KEY
+MIDTRANS_CLIENT_KEY
+MIDTRANS_ENV = sandbox | production
+
+BASE URL:
+- sandbox: https://app.sandbox.midtrans.com
+- production: https://app.midtrans.com
+
+========================================
+🔔 WEBHOOK HANDLER
+========================================
+
+File:
+app/api/payment/webhook/route.ts
+
+Handle Midtrans notification:
+
+- Verify signature
+- Find invoice by order_id
+- If status == settlement / capture:
+   - Update invoice.status = PAID
+   - Create or update subscription:
+        status = ACTIVE
+        startDate = now
+        endDate = +30 days
+   - Update tenant.planId
+
+- If failed:
+   status = FAILED
+
+========================================
+⚙️ AUTO ACTIVATION LOGIC
+========================================
+
+When payment success:
+
+- Tenant langsung dapat:
+   maxStaff
+   maxTransactions
+   sesuai plan
+
+NO manual action needed.
+
+========================================
+🧠 DYNAMIC PLAN SYSTEM
+========================================
+
+- Plans MUST be fetched from DB
+- Superadmin can:
+   - Add plan
+   - Edit price
+   - Set limits
+
+UI automatically updates.
+
+========================================
+🚨 SAFETY RULES
+========================================
+
+- DO NOT modify:
+  - auth system
+  - staff system
+  - middleware
+- DO NOT hardcode values
+- Wrap all API in try/catch
+- Validate planId
+- Prevent duplicate payment
+
+========================================
+🧪 DEBUGGING
+========================================
+
+Add logs:
+- Midtrans request
+- webhook response
+- invoice status
+
+========================================
+🎯 FINAL RESULT
+========================================
+
+User flow:
+
+Dashboard → Klik "Langganan"
+→ Redirect ke payment
+→ Bayar via Midtrans
+→ Auto aktif paket
+→ Dashboard update limit
+
+========================================
